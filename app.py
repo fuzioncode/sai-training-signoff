@@ -8,6 +8,8 @@ from streamlit_drawable_canvas import st_canvas
 from PIL import Image
 import qrcode
 from fpdf import FPDF
+import pypdf
+import fitz  # PyMuPDF
 
 st.set_page_config(
     page_title="SAI Owners Training Sign-Off | QTS-SLC",
@@ -18,6 +20,7 @@ st.set_page_config(
 
 DEFAULT_APP_URL = "https://sai-training-signoff.streamlit.app/"
 DB_PATH = "sai_training_signoffs.db"
+DECK_PDF_PATH = "QTS_COD_RTB_Training_SLC1_DC2.pdf"
 
 def init_db():
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -62,6 +65,21 @@ def format_date_us(iso_str: str) -> str:
         return dt.strftime("%m/%d/%Y")
     except Exception:
         return iso_str
+
+@st.cache_data(show_spinner=False)
+def load_presentation_slides(pdf_path: str):
+    if not os.path.exists(pdf_path):
+        return [], None
+    with open(pdf_path, "rb") as f:
+        pdf_bytes = f.read()
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    slides = []
+    for idx in range(len(doc)):
+        page = doc.load_page(idx)
+        pix = page.get_pixmap(dpi=140)
+        slides.append(pix.tobytes("png"))
+    doc.close()
+    return slides, pdf_bytes
 
 def generate_sai_pdf(attendee_name: str, role_company: str, sign_date_iso: str, cust_sig_b64: str, sai_sig_bytes: bytes = None, sai_date_iso: str = "") -> bytes:
     pdf = FPDF(orientation="P", unit="in", format="Letter")
@@ -229,6 +247,101 @@ def generate_sai_pdf(attendee_name: str, role_company: str, sign_date_iso: str, 
 
     return bytes(pdf.output())
 
+SLIDE_TITLES = [
+    "Slide 1: QTS SLC1 DC2 Owner Training 2026 (Cover)",
+    "Slide 2: Training Overview & Roll QR",
+    "Slide 3: System Overview (COD & Reserve Tie Boards)",
+    "Slide 4: Critical Output Distribution Boards (COD) Mechanical",
+    "Slide 5: COD Control Panel Front (ProSurge SPD & Siemens 948)",
+    "Slide 6: COD Control Panel Interior (GW, CBVTP1, Siemens 9410)",
+    "Slide 7: COD Oneline & Device Summary",
+    "Slide 8: Reserve Tie Board (RTB) Mechanical",
+    "Slide 9: Reserve Tie Board Oneline & Device Summary",
+    "Slide 10: Reserve Tie Board Kirk Key Overview",
+    "Slide 11: Reserve Tie Sequence (Steps 1–5)",
+    "Slide 12: Major Control Components (Gateway & SPD)",
+    "Slide 13: Major Control Components (Siemens 9410 PQM & CPT)",
+    "Slide 14: Gateway Wiring & RS-485 Topology",
+    "Slide 15: COD 120VAC Metering Schematic",
+    "Slide 16: COD Control Power Schematic",
+    "Slide 17: RTB Throwover Sequence Schematic",
+    "Slide 18: RTB 24VDC Power Schematic",
+    "Slide 19: Safety Protocols & CT Shorting Blocks",
+    "Slide 20: Maintenance & Troubleshooting (Annual Checklist)",
+    "Slide 21: Maintenance Mode Switch (Blue Light ON)",
+    "Slide 22: Recommended Maintenance & Troubleshooting (3-Yr / 5-Yr)",
+    "Slide 23: COD Full Schematic Sheet 1",
+    "Slide 24: COD Full Schematic Sheet 2",
+    "Slide 25: COD Full Schematic Sheet 3",
+    "Slide 26: COD Full Schematic Sheet 4",
+    "Slide 27: RTB Full Schematic"
+]
+
+def render_slide_viewer():
+    slides, pdf_bytes = load_presentation_slides(DECK_PDF_PATH)
+    st.markdown("### 📊 QTS SLC1 DC2 Owner Training Presentation")
+    st.caption("Presented by Weston Johnson, MSEE • SAI Advanced Power Solutions • S.O.# 221528/221895")
+
+    if not slides:
+        st.warning("Presentation file (`QTS_COD_RTB_Training_SLC1_DC2.pdf`) not found in the repository root.")
+        return
+
+    top_c1, top_c2 = st.columns([1.4, 1])
+    with top_c1:
+        view_mode = st.radio(
+            "View Mode",
+            ["Single Slide (Follow Along)", "All Slides (Scroll)"],
+            horizontal=True,
+            label_visibility="collapsed"
+        )
+    with top_c2:
+        st.download_button(
+            label="⬇ Download Full Presentation (PDF)",
+            data=pdf_bytes,
+            file_name="QTS_COD_RTB_Training_SLC1_DC2.pdf",
+            mime="application/pdf",
+            type="primary",
+            use_container_width=True
+        )
+
+    total = len(slides)
+    if "slide_idx" not in st.session_state:
+        st.session_state["slide_idx"] = 0
+
+    if view_mode == "Single Slide (Follow Along)":
+        idx = st.session_state["slide_idx"]
+        options = [SLIDE_TITLES[i] if i < len(SLIDE_TITLES) else f"Slide {i+1}" for i in range(total)]
+        selected_label = st.selectbox(
+            "Jump to Slide",
+            options,
+            index=idx,
+            label_visibility="collapsed"
+        )
+        new_idx = options.index(selected_label)
+        if new_idx != idx:
+            st.session_state["slide_idx"] = new_idx
+            idx = new_idx
+
+        st.image(slides[idx], use_container_width=True)
+
+        nav1, nav2, nav3 = st.columns([1, 1.2, 1])
+        with nav1:
+            if st.button("⬅ Previous", disabled=(idx == 0), use_container_width=True):
+                st.session_state["slide_idx"] = max(0, idx - 1)
+                st.rerun()
+        with nav2:
+            st.markdown(f"<div style='text-align:center; padding-top:0.45rem; font-weight:600;'>Slide {idx + 1} of {total}</div>", unsafe_allow_html=True)
+        with nav3:
+            if st.button("Next ➡", disabled=(idx == total - 1), use_container_width=True):
+                st.session_state["slide_idx"] = min(total - 1, idx + 1)
+                st.rerun()
+    else:
+        for i, img_bytes in enumerate(slides):
+            title = SLIDE_TITLES[i] if i < len(SLIDE_TITLES) else f"Slide {i+1}"
+            st.markdown(f"**{title}**")
+            st.image(img_bytes, use_container_width=True)
+            st.divider()
+
 # Query parameter routing (?mode=sign opens mobile attendee view directly)
 query_params = st.query_params
 default_mode = query_params.get("mode", "presenter")
@@ -242,7 +355,6 @@ st.markdown("""
     div[data-testid="stMetricValue"] {
         font-size: 1.8rem;
     }
-    /* Ensure mobile headers wrap cleanly without clipping */
     .sai-mobile-title {
         font-size: 1.45rem;
         font-weight: 700;
@@ -262,68 +374,89 @@ if default_mode == "sign":
     </style>
     """, unsafe_allow_html=True)
 
-    # ==========================================
-    # MOBILE ATTENDEE SIGN-OFF SCREEN
-    # ==========================================
-    st.markdown('<div class="sai-mobile-title">⚡ SAI Advanced Power Solutions</div>', unsafe_allow_html=True)
-    st.caption("Owners Training Acknowledgement • Quality Technology Services LLC • S.O.# 221528/221895")
-
-    with st.expander("📋 View Training Agenda Scope (QTS-SLC Eagle Mountain, UT)", expanded=False):
-        st.markdown("""
-        - **Quick Overview of the Equipment (10 min):** Equipment Description
-        - **System Elevation (60 min):** COD (221528) & RTB (221895) One-line, Device Summary & Sequence
-        - **Major Control Components (60 min):** PQM, SPD, Gateway
-        - **COD - 120VAC Metering (30 min)** & **COD - Control Power (30 min)**
-        - **RTB - Throwover (15 min)** & **RTB - 24VDC Power (10 min)**
-        - **Safety Protocols (10 min)**, **Maintenance & Troubleshooting (15 min)**, **Field Inspections – Q&A (60 min)**
-        """)
-
-    st.info("All training as described in the preceding training agenda was completed by **Trainer: Weston Johnson, MSEE**.")
-
-    if st.session_state.get("submitted_ok"):
-        st.success(f"✅ Confirmation: Thank you, **{st.session_state['last_signer']}**! Your signed acknowledgement has been recorded.")
-        st.caption("You may now close this browser tab.")
-        if st.button("Sign Another Attendee", use_container_width=True):
-            st.session_state["submitted_ok"] = False
+    if st.session_state.get("view_slides_mobile"):
+        if st.button("⬅ Back to Confirmation / Sign-Off", use_container_width=True):
+            st.session_state["view_slides_mobile"] = False
             st.rerun()
+        render_slide_viewer()
     else:
-        full_name = st.text_input("Full Printed Name *", placeholder="e.g. Tom Johnson")
-        col1, col2 = st.columns(2)
-        with col1:
-            role_company = st.text_input("Company / Role (Optional)", placeholder="e.g. QTS Critical Ops")
-        with col2:
-            sign_date = st.date_input("Date *", value=date.today())
+        # ==========================================
+        # MOBILE ATTENDEE SIGN-OFF SCREEN
+        # ==========================================
+        st.markdown('<div class="sai-mobile-title">⚡ SAI Advanced Power Solutions</div>', unsafe_allow_html=True)
+        st.caption("Owners Training Acknowledgement • Quality Technology Services LLC • S.O.# 221528/221895")
 
-        st.markdown("**Customer Acknowledgement Signature *** (Sign with your finger below)")
-        canvas_result = st_canvas(
-            fill_color="rgba(255, 255, 255, 0)",
-            stroke_width=3,
-            stroke_color="#0f172a",
-            background_color="#f8fafc",
-            height=170,
-            width=420,
-            drawing_mode="freedraw",
-            return_image_data=True,
-            key="attendee_sig_pad",
-        )
+        with st.expander("📋 View Training Agenda Scope (QTS-SLC Eagle Mountain, UT)", expanded=False):
+            st.markdown("""
+            - **Quick Overview of the Equipment (10 min):** Equipment Description
+            - **System Elevation (60 min):** COD (221528) & RTB (221895) One-line, Device Summary & Sequence
+            - **Major Control Components (60 min):** PQM, SPD, Gateway
+            - **COD - 120VAC Metering (30 min)** & **COD - Control Power (30 min)**
+            - **RTB - Throwover (15 min)** & **RTB - 24VDC Power (10 min)**
+            - **Safety Protocols (10 min)**, **Maintenance & Troubleshooting (15 min)**, **Field Inspections – Q&A (60 min)**
+            """)
 
-        if st.button("Submit Signed Acknowledgement", type="primary", use_container_width=True):
-            has_strokes = (
-                canvas_result.json_data is not None
-                and len(canvas_result.json_data.get("objects", [])) > 0
-            )
-            if not full_name.strip():
-                st.error("Please enter your full printed name.")
-            elif not has_strokes or canvas_result.image_data is None:
-                st.error("Please draw your signature in the box above before submitting.")
-            else:
-                img = Image.fromarray(canvas_result.image_data.astype("uint8"), "RGBA")
-                buf = io.BytesIO()
-                img.save(buf, format="PNG")
-                save_signoff(full_name, role_company, sign_date.isoformat(), buf.getvalue())
-                st.session_state["submitted_ok"] = True
-                st.session_state["last_signer"] = full_name.strip()
+        st.info("All training as described in the preceding training agenda was completed by **Trainer: Weston Johnson, MSEE**.")
+
+        if st.session_state.get("submitted_ok"):
+            st.success(f"✅ Confirmation: Thank you, **{st.session_state['last_signer']}**! Your signed acknowledgement has been recorded.")
+            st.caption("You may now close this browser tab, follow along with the slides below, or sign another attendee.")
+
+            if st.button("📊 View & Follow Along With Presentation Slides", type="primary", use_container_width=True):
+                st.session_state["view_slides_mobile"] = True
                 st.rerun()
+
+            _, deck_bytes = load_presentation_slides(DECK_PDF_PATH)
+            if deck_bytes:
+                st.download_button(
+                    label="⬇ Download Training Presentation (PDF)",
+                    data=deck_bytes,
+                    file_name="QTS_COD_RTB_Training_SLC1_DC2.pdf",
+                    mime="application/pdf",
+                    use_container_width=True
+                )
+
+            if st.button("✍️ Sign Another Attendee", use_container_width=True):
+                st.session_state["submitted_ok"] = False
+                st.rerun()
+        else:
+            full_name = st.text_input("Full Printed Name *", placeholder="e.g. Tom Johnson")
+            col1, col2 = st.columns(2)
+            with col1:
+                role_company = st.text_input("Company / Role (Optional)", placeholder="e.g. QTS Critical Ops")
+            with col2:
+                sign_date = st.date_input("Date *", value=date.today())
+
+            st.markdown("**Customer Acknowledgement Signature *** (Sign with your finger below)")
+            canvas_result = st_canvas(
+                fill_color="rgba(255, 255, 255, 0)",
+                stroke_width=3,
+                stroke_color="#0f172a",
+                background_color="#f8fafc",
+                height=170,
+                width=420,
+                drawing_mode="freedraw",
+                return_image_data=True,
+                key="attendee_sig_pad",
+            )
+
+            if st.button("Submit Signed Acknowledgement", type="primary", use_container_width=True):
+                has_strokes = (
+                    canvas_result.json_data is not None
+                    and len(canvas_result.json_data.get("objects", [])) > 0
+                )
+                if not full_name.strip():
+                    st.error("Please enter your full printed name.")
+                elif not has_strokes or canvas_result.image_data is None:
+                    st.error("Please draw your signature in the box above before submitting.")
+                else:
+                    img = Image.fromarray(canvas_result.image_data.astype("uint8"), "RGBA")
+                    buf = io.BytesIO()
+                    img.save(buf, format="PNG")
+                    save_signoff(full_name, role_company, sign_date.isoformat(), buf.getvalue())
+                    st.session_state["submitted_ok"] = True
+                    st.session_state["last_signer"] = full_name.strip()
+                    st.rerun()
 
 else:
     # ==========================================
@@ -334,17 +467,18 @@ else:
     st.title("⚡ SAI Owners Training Sign-Off & PDF Export")
     st.caption("Customer: Quality Technology Services LLC • Project: QTS-SLC (Eagle Mountain, UT) • S.O.# 221528/221895")
 
-    tab_qr, tab_roster, tab_sign_preview = st.tabs([
+    tab_qr, tab_roster, tab_slides, tab_sign_preview = st.tabs([
         "1. Presentation QR Code",
         f"2. Signed Roster & PDF Downloads ({len(rows)})",
-        "3. Mobile Sign-Off Preview"
+        "3. Training Presentation Slides (27)",
+        "4. Mobile Sign-Off Preview"
     ])
 
     with tab_qr:
         c1, c2 = st.columns([1.3, 1])
         with c1:
             st.subheader("Project this QR code on your slide")
-            st.write("When attendees scan this QR code with their phones, it opens the mobile signature form directly (`https://sai-training-signoff.streamlit.app/?mode=sign`). As soon as they submit, their signed PDF becomes available on your phone under **Tab 2**.")
+            st.write("When attendees scan this QR code with their phones, it opens the mobile signature form directly (`https://sai-training-signoff.streamlit.app/?mode=sign`). After signing, they can view and follow along with all 27 training slides or download the deck.")
             app_url = st.text_input(
                 "Live Streamlit App URL",
                 value=DEFAULT_APP_URL,
@@ -454,6 +588,9 @@ else:
                         if st.button("🗑️", key=f"del_{row_id}", help=f"Delete {pdf_filename}"):
                             delete_signoff(row_id)
                             st.rerun()
+
+    with tab_slides:
+        render_slide_viewer()
 
     with tab_sign_preview:
         st.info("Attendees who scan the QR code (`https://sai-training-signoff.streamlit.app/?mode=sign`) see only the mobile sign-off page without the presenter tabs.")
