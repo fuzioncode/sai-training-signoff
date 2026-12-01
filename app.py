@@ -16,6 +16,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
+DEFAULT_APP_URL = "https://sai-training-signoff.streamlit.app/"
 DB_PATH = "sai_training_signoffs.db"
 
 def init_db():
@@ -51,6 +52,10 @@ def delete_signoff(row_id: int):
     conn.execute("DELETE FROM signoffs WHERE id = ?", (row_id,))
     conn.commit()
 
+def delete_all_signoffs():
+    conn.execute("DELETE FROM signoffs")
+    conn.commit()
+
 def format_date_us(iso_str: str) -> str:
     try:
         dt = datetime.strptime(iso_str, "%Y-%m-%d")
@@ -64,9 +69,8 @@ def generate_sai_pdf(attendee_name: str, role_company: str, sign_date_iso: str, 
     pdf.add_page()
     pdf.set_margins(0.7, 0.5, 0.7)
 
-    # Draw SAI Wave Logo + Wordmark Vector Approximation
+    # Draw SAI Wave Logo + Wordmark
     pdf.set_line_width(0.018)
-    # Blue & Orange interlocking waves
     blue_pts = [(0.75, 0.72), (0.90, 0.52), (1.05, 0.72), (1.20, 0.92), (1.35, 0.72), (1.50, 0.52), (1.65, 0.72), (1.80, 0.92), (1.95, 0.72)]
     orange_pts = [(0.75, 0.72), (0.90, 0.92), (1.05, 0.72), (1.20, 0.52), (1.35, 0.72), (1.50, 0.92), (1.65, 0.72), (1.80, 0.52), (1.95, 0.72)]
     pdf.set_draw_color(30, 78, 121)
@@ -256,12 +260,13 @@ if default_mode == "sign":
     st.info("All training as described in the preceding training agenda was completed by **Trainer: Weston Johnson, MSEE**.")
 
     if st.session_state.get("submitted_ok"):
-        st.success(f"✅ Thank you, **{st.session_state['last_signer']}**! Your signed acknowledgement has been recorded.")
+        st.success(f"✅ Confirmation: Thank you, **{st.session_state['last_signer']}**! Your signed acknowledgement has been recorded.")
+        st.caption("You may now close this browser tab.")
         if st.button("Sign Another Attendee", use_container_width=True):
             st.session_state["submitted_ok"] = False
             st.rerun()
     else:
-        full_name = st.text_input("Full Printed Name *", placeholder="e.g. Jordan Taylor")
+        full_name = st.text_input("Full Printed Name *", placeholder="e.g. Tom Johnson")
         col1, col2 = st.columns(2)
         with col1:
             role_company = st.text_input("Company / Role (Optional)", placeholder="e.g. QTS Critical Ops")
@@ -299,11 +304,6 @@ if default_mode == "sign":
                 st.session_state["last_signer"] = full_name.strip()
                 st.rerun()
 
-    st.divider()
-    if st.button("Switch to Presenter / Admin View"):
-        st.query_params.clear()
-        st.rerun()
-
 else:
     # ==========================================
     # PRESENTER QR & MOBILE PDF DOWNLOAD DASHBOARD
@@ -323,15 +323,18 @@ else:
         c1, c2 = st.columns([1.3, 1])
         with c1:
             st.subheader("Project this QR code on your slide")
-            st.write("When attendees scan this QR code with their phones, it opens the mobile signature form directly (`?mode=sign`). As soon as they submit, their signed PDF becomes available on your phone under **Tab 2**.")
+            st.write("When attendees scan this QR code with their phones, it opens the mobile signature form directly (`https://sai-training-signoff.streamlit.app/?mode=sign`). As soon as they submit, their signed PDF becomes available on your phone under **Tab 2**.")
             app_url = st.text_input(
-                "Your Deployed Streamlit App URL",
-                value="https://sai-training-qts.streamlit.app",
-                help="Paste your live Streamlit Cloud URL here so the QR code encodes the exact address."
+                "Live Streamlit App URL",
+                value=DEFAULT_APP_URL,
+                help="Encodes this URL with ?mode=sign into the QR code."
             )
             clean_base = app_url.strip().rstrip("/")
             sign_url = f"{clean_base}/?mode=sign"
+            st.markdown("**Attendee Scan Link (Encoded in QR):**")
             st.code(sign_url, language="text")
+            st.markdown("**Your Admin Link (Open on your phone to download PDFs):**")
+            st.code(f"{clean_base}/", language="text")
 
             col_m1, col_m2 = st.columns(2)
             col_m1.metric("Signed Attendees", len(rows))
@@ -345,12 +348,31 @@ else:
             qr_img = qr.make_image(fill_color="#0f172a", back_color="white").convert("RGB")
             qr_buf = io.BytesIO()
             qr_img.save(qr_buf, format="PNG")
-            st.image(qr_buf.getvalue(), caption="Scan with Phone Camera to Sign", width=290)
+            st.image(qr_buf.getvalue(), caption=f"Scan to open {sign_url}", width=290)
 
     with tab_roster:
-        st.subheader("Tap Any Attendee to Download Their Signed SAI PDF")
-        if st.button("🔄 Check for New Signatures"):
-            st.rerun()
+        hdr_col1, hdr_col2, hdr_col3 = st.columns([2.5, 1, 1])
+        with hdr_col1:
+            st.subheader(f"Signed Training Documents ({len(rows)})")
+        with hdr_col2:
+            if st.button("🔄 Refresh List", use_container_width=True):
+                st.rerun()
+        with hdr_col3:
+            if rows and st.button("🗑️ Clear All", use_container_width=True):
+                st.session_state["confirm_clear_all"] = True
+
+        if st.session_state.get("confirm_clear_all"):
+            st.warning(f"Are you sure you want to permanently delete all {len(rows)} signed documents?")
+            conf_c1, conf_c2, _ = st.columns([1, 1, 2])
+            with conf_c1:
+                if st.button("Yes, Delete All", type="primary", use_container_width=True):
+                    delete_all_signoffs()
+                    st.session_state["confirm_clear_all"] = False
+                    st.rerun()
+            with conf_c2:
+                if st.button("Cancel", use_container_width=True):
+                    st.session_state["confirm_clear_all"] = False
+                    st.rerun()
 
         with st.expander("✍️ Optional: Add SAI Confirmation Signature (Stamps onto exported PDFs)", expanded=False):
             sai_date = st.date_input("SAI Confirmation Date", value=date.today(), key="sai_date_input")
@@ -380,11 +402,13 @@ else:
             st.info("No attendees have signed yet. Once someone scans the QR code and submits their signature, they will appear right here.")
         else:
             for row_id, full_name, role_company, sign_date, sig_b64, created_at in rows:
+                safe_fname = "".join(c if c.isalnum() else "_" for c in full_name)
+                pdf_filename = f"SAI_Training_{safe_fname}_QTS-SLC.pdf"
                 with st.container(border=True):
                     col_info, col_sig, col_dl, col_del = st.columns([2.2, 1.5, 1.8, 0.6])
                     with col_info:
-                        st.markdown(f"**{full_name}**")
-                        st.caption(f"{role_company or 'QTS Attendee'} • Signed: {format_date_us(sign_date)}")
+                        st.markdown(f"**📄 {pdf_filename}**")
+                        st.caption(f"{full_name}{f' ({role_company})' if role_company else ''} • Signed: {format_date_us(sign_date)}")
                     with col_sig:
                         st.image(base64.b64decode(sig_b64), width=140)
                     with col_dl:
@@ -396,23 +420,22 @@ else:
                             sai_sig_bytes=sai_sig_bytes,
                             sai_date_iso=sai_date.isoformat()
                         )
-                        safe_fname = "".join(c if c.isalnum() else "_" for c in full_name)
                         st.download_button(
-                            label="⬇ Download Signed PDF",
+                            label="⬇ Download PDF",
                             data=pdf_bytes,
-                            file_name=f"SAI_Training_{safe_fname}_QTS-SLC.pdf",
+                            file_name=pdf_filename,
                             mime="application/pdf",
                             key=f"dl_{row_id}",
                             type="primary",
                             use_container_width=True
                         )
                     with col_del:
-                        if st.button("🗑️", key=f"del_{row_id}", help="Remove entry"):
+                        if st.button("🗑️", key=f"del_{row_id}", help=f"Delete {pdf_filename}"):
                             delete_signoff(row_id)
                             st.rerun()
 
     with tab_sign_preview:
-        st.info("Attendees who scan the QR code (`?mode=sign`) see only the mobile sign-off page without the presenter tabs.")
+        st.info("Attendees who scan the QR code (`https://sai-training-signoff.streamlit.app/?mode=sign`) see only the mobile sign-off page without the presenter tabs.")
         if st.button("Open Mobile Sign-Off View Now"):
             st.query_params["mode"] = "sign"
             st.rerun()
