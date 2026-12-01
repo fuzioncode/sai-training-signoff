@@ -20,7 +20,7 @@ st.set_page_config(
 
 DEFAULT_APP_URL = "https://sai-training-signoff.streamlit.app/"
 DB_PATH = "sai_training_signoffs.db"
-DECK_PDF_PATH = "QTS_COD_RTB_Training_SLC1_DC2.pdf"
+DECK_PDF_PATH = "SAI_Training_QTS-SLC.pdf"
 
 def init_db():
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -76,8 +76,9 @@ def load_presentation_slides(pdf_path: str):
     slides = []
     for idx in range(len(doc)):
         page = doc.load_page(idx)
-        pix = page.get_pixmap(dpi=140)
-        slides.append(pix.tobytes("png"))
+        # Render at 200 DPI (JPEG q=90) so high-res diagrams and schematics are crisp & zoomable on phones
+        pix = page.get_pixmap(dpi=200)
+        slides.append(pix.tobytes("jpeg", jpg_quality=90))
     doc.close()
     return slides, pdf_bytes
 
@@ -123,7 +124,7 @@ def generate_sai_pdf(attendee_name: str, role_company: str, sign_date_iso: str, 
     pdf.set_font("Helvetica", "", 11)
     pdf.cell(0.82, 0.22, "Customer: ", ln=0)
     pdf.set_font("Helvetica", "U", 11)
-    pdf.cell(3.3, 0.22, "Quality Technology Services LLC", ln=0)
+    pdf.cell(3.3, 0.22, "QTS Data Centers", ln=0)
 
     pdf.set_font("Helvetica", "", 11)
     pdf.cell(0.55, 0.22, "S.O.#: ", ln=0)
@@ -248,33 +249,33 @@ def generate_sai_pdf(attendee_name: str, role_company: str, sign_date_iso: str, 
     return bytes(pdf.output())
 
 SLIDE_TITLES = [
-    "Slide 1: QTS SLC1 DC2 Owner Training 2026 (Cover)",
-    "Slide 2: Training Overview & Roll QR",
+    "Slide 1: QTS SLC1 DC2 Owner Training 2026 (Cover & Roll QR)",
+    "Slide 2: Training Overview",
     "Slide 3: System Overview (COD & Reserve Tie Boards)",
     "Slide 4: Critical Output Distribution Boards (COD) Mechanical",
-    "Slide 5: COD Control Panel Front (ProSurge SPD & Siemens 948)",
-    "Slide 6: COD Control Panel Interior (GW, CBVTP1, Siemens 9410)",
-    "Slide 7: COD Oneline & Device Summary",
-    "Slide 8: Reserve Tie Board (RTB) Mechanical",
-    "Slide 9: Reserve Tie Board Oneline & Device Summary",
-    "Slide 10: Reserve Tie Board Kirk Key Overview",
-    "Slide 11: Reserve Tie Sequence (Steps 1–5)",
-    "Slide 12: Major Control Components (Gateway & SPD)",
-    "Slide 13: Major Control Components (Siemens 9410 PQM & CPT)",
-    "Slide 14: Gateway Wiring & RS-485 Topology",
-    "Slide 15: COD 120VAC Metering Schematic",
-    "Slide 16: COD Control Power Schematic",
-    "Slide 17: RTB Throwover Sequence Schematic",
-    "Slide 18: RTB 24VDC Power Schematic",
-    "Slide 19: Safety Protocols & CT Shorting Blocks",
-    "Slide 20: Maintenance & Troubleshooting (Annual Checklist)",
-    "Slide 21: Maintenance Mode Switch (Blue Light ON)",
-    "Slide 22: Recommended Maintenance & Troubleshooting (3-Yr / 5-Yr)",
-    "Slide 23: COD Full Schematic Sheet 1",
-    "Slide 24: COD Full Schematic Sheet 2",
-    "Slide 25: COD Full Schematic Sheet 3",
-    "Slide 26: COD Full Schematic Sheet 4",
-    "Slide 27: RTB Full Schematic"
+    "Slide 5: COD Oneline & Device Summary",
+    "Slide 6: Reserve Tie Board (RTB) Mechanical",
+    "Slide 7: Reserve Tie Board Oneline & Device Summary",
+    "Slide 8: Reserve Tie Board Reserve Tie Sequence",
+    "Slide 9: Major Control Components (PQM, SPD, Gateway)",
+    "Slide 10: COD 120VAC Metering",
+    "Slide 11: COD Control Power",
+    "Slide 12: RTB Throwover",
+    "Slide 13: RTB 24VDC Power",
+    "Slide 14: Safety Protocols",
+    "Slide 15: Maintenance & Troubleshooting (1) – Annual",
+    "Slide 16: Recommended Maintenance & Troubleshooting (2) – 3-Yr / 5-Yr",
+    "Slide 17: COD Schematic – Main & Feeders",
+    "Slide 18: COD Schematic – Metering & SPD Aux",
+    "Slide 19: COD Schematic – 120VAC / 24VDC Power Supply & Gateway",
+    "Slide 20: COD Schematic – Gateway RS-485 Topology",
+    "Slide 21: RTB Schematic – Tie Breaker & Kirk Key",
+    "Slide 22: RTB Schematic – Throwover Control",
+    "Slide 23: RTB Schematic – 24VDC Power Supply",
+    "Slide 24: RTB Schematic – Low Energy Switch & Aux Contacts",
+    "Slide 25: RTB Schematic – Tie-2 Breaker & Kirk Key",
+    "Slide 26: RTB Schematic – Tie-2 Throwover Control",
+    "Slide 27: RTB Schematic – Tie-2 24VDC & Low Energy Switch"
 ]
 
 def render_slide_viewer():
@@ -283,7 +284,7 @@ def render_slide_viewer():
     st.caption("Presented by Weston Johnson, MSEE • SAI Advanced Power Solutions • S.O.# 221528/221895")
 
     if not slides:
-        st.warning("Presentation file (`QTS_COD_RTB_Training_SLC1_DC2.pdf`) not found in the repository root.")
+        st.warning(f"Presentation file (`{DECK_PDF_PATH}`) not found in the repository root.")
         return
 
     top_c1, top_c2 = st.columns([1.4, 1])
@@ -298,7 +299,7 @@ def render_slide_viewer():
         st.download_button(
             label="⬇ Download Full Presentation (PDF)",
             data=pdf_bytes,
-            file_name="QTS_COD_RTB_Training_SLC1_DC2.pdf",
+            file_name="SAI_Training_QTS-SLC.pdf",
             mime="application/pdf",
             type="primary",
             use_container_width=True
@@ -384,7 +385,7 @@ if default_mode == "sign":
         # MOBILE ATTENDEE SIGN-OFF SCREEN
         # ==========================================
         st.markdown('<div class="sai-mobile-title">⚡ SAI Advanced Power Solutions</div>', unsafe_allow_html=True)
-        st.caption("Owners Training Acknowledgement • Quality Technology Services LLC • S.O.# 221528/221895")
+        st.caption("Owners Training Acknowledgement • QTS Data Centers • S.O.# 221528/221895")
 
         with st.expander("📋 View Training Agenda Scope (QTS-SLC Eagle Mountain, UT)", expanded=False):
             st.markdown("""
@@ -411,7 +412,7 @@ if default_mode == "sign":
                 st.download_button(
                     label="⬇ Download Training Presentation (PDF)",
                     data=deck_bytes,
-                    file_name="QTS_COD_RTB_Training_SLC1_DC2.pdf",
+                    file_name="SAI_Training_QTS-SLC.pdf",
                     mime="application/pdf",
                     use_container_width=True
                 )
@@ -465,7 +466,7 @@ else:
     rows = get_all_signoffs()
 
     st.title("⚡ SAI Owners Training Sign-Off & PDF Export")
-    st.caption("Customer: Quality Technology Services LLC • Project: QTS-SLC (Eagle Mountain, UT) • S.O.# 221528/221895")
+    st.caption("Customer: QTS Data Centers • Project: QTS-SLC (Eagle Mountain, UT) • S.O.# 221528/221895")
 
     tab_qr, tab_roster, tab_slides, tab_sign_preview = st.tabs([
         "1. Presentation QR Code",
@@ -478,7 +479,7 @@ else:
         c1, c2 = st.columns([1.3, 1])
         with c1:
             st.subheader("Project this QR code on your slide")
-            st.write("When attendees scan this QR code with their phones, it opens the mobile signature form directly (`https://sai-training-signoff.streamlit.app/?mode=sign`). After signing, they can view and follow along with all 27 training slides or download the deck.")
+            st.write("When attendees scan this QR code with their phones, it opens the mobile signature form directly (`https://sai-training-signoff.streamlit.app/?mode=sign`). After signing, they can view and follow along with all 27 high-res training slides or download `SAI_Training_QTS-SLC.pdf`.")
             app_url = st.text_input(
                 "Live Streamlit App URL",
                 value=DEFAULT_APP_URL,
@@ -532,7 +533,7 @@ else:
         with st.expander("✍️ Optional: Add SAI Confirmation Signature (Stamps onto exported PDFs)", expanded=False):
             sai_date = st.date_input("SAI Confirmation Date", value=date.today(), key="sai_date_input")
             sai_pad = st_canvas(
-                fill_color="rgba(255,255,255,0)",
+                fill_color="rgba(255, 255, 255, 0)",
                 stroke_width=2.5,
                 stroke_color="#0f172a",
                 background_color="#f8fafc",
