@@ -235,16 +235,37 @@ default_mode = query_params.get("mode", "presenter")
 
 st.markdown("""
 <style>
-    .block-container { padding-top: 1.2rem; padding-bottom: 2rem; }
-    div[data-testid="stMetricValue"] { font-size: 1.8rem; }
+    .block-container {
+        padding-top: 3.5rem !important;
+        padding-bottom: 2.5rem !important;
+    }
+    div[data-testid="stMetricValue"] {
+        font-size: 1.8rem;
+    }
+    /* Ensure mobile headers wrap cleanly without clipping */
+    .sai-mobile-title {
+        font-size: 1.45rem;
+        font-weight: 700;
+        line-height: 1.25;
+        margin-top: 0.25rem;
+        margin-bottom: 0.25rem;
+    }
 </style>
 """, unsafe_allow_html=True)
 
 if default_mode == "sign":
+    # Hide Streamlit top toolbar on mobile sign-off screen so title never clips
+    st.markdown("""
+    <style>
+        header[data-testid="stHeader"] { display: none !important; }
+        .block-container { padding-top: 1.25rem !important; }
+    </style>
+    """, unsafe_allow_html=True)
+
     # ==========================================
     # MOBILE ATTENDEE SIGN-OFF SCREEN
     # ==========================================
-    st.markdown("### ⚡ SAI Advanced Power Solutions")
+    st.markdown('<div class="sai-mobile-title">⚡ SAI Advanced Power Solutions</div>', unsafe_allow_html=True)
     st.caption("Owners Training Acknowledgement • Quality Technology Services LLC • S.O.# 221528/221895")
 
     with st.expander("📋 View Training Agenda Scope (QTS-SLC Eagle Mountain, UT)", expanded=False):
